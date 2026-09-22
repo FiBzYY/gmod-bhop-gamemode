@@ -1,0 +1,19 @@
+"UnlitGeneric"
+{
+	"$basetexture" "zone/velocity"
+	
+	"Proxies"
+	{
+		"TextureScroll"
+		{
+            "texturescrollvar" "$baseTextureTransform"
+            "texturescrollrate" 1
+			"texturescrollangle" 270
+		}
+	}
+
+	"$additive" 0
+	"$vertexcolor"  1
+	"$vertexalpha" 0
+	"$alphatest" 1
+}

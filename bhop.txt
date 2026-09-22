@@ -1,0 +1,19 @@
+"Gamemode"
+{
+	"base" "base"
+	"title" "Bunny Hop"
+	"maps" "^bhop_"
+	"menusystem" "1"
+	"workshopid" ""
+	"settings"
+	{
+		1
+		{
+			"name" "bhop"
+			"version" "0.1"
+			"help" "Bunny Hop"
+			"type" "numeric"
+			"default" "1"
+		}
+	}
+}

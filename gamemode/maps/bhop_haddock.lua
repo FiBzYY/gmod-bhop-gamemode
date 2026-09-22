@@ -1,0 +1,2 @@
+-- BonusStepSize = 16
+-- DefaultStepSize = 18

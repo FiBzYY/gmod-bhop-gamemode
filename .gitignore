@@ -1,0 +1,22 @@
+# Local editor and agent files
+.vs/
+.vscode/
+.idea/
+.agents/
+.codex/
+Thumbs.db
+.DS_Store
+
+# Server data, logs, and local credentials
+/data/
+/logs/
+.env
+.env.*
+*.log
+*.bak
+*.tmp
+bash2_discord_webhook.txt
+bhop_wr_webhook.txt
+bhop_wr_webhook_offstyles.txt
+bhop_reports_webhook.txt
+bhop_steam_api_key.txt
