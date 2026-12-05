@@ -30,17 +30,17 @@ if not SQL.UseSQLite then require("mysqloo") end
 -----------------------------
  local database = {
     -- your host ip
-    ip = "74.91.119.68",
+    ip = "youriphere",
 
     -- your port (Default: 3306)
     port = 3306,
 
     -- your username and password
-    username = "gmoduser",
-    password = "yourpassword",
+    username = "usernamehere",
+    password = "yourpasswordhere",
 
     -- table name
-    schema = "justa_bhop"
+    schema = "schemahere"
 }
 
 SQL.queries = {}
