@@ -347,9 +347,9 @@ Back up the MySQL database **and** `garrysmod/data/`. Replay frames are stored u
 | SQL import reports existing tables or duplicate entries | Import into an empty database before the first gamemode startup; the snapshot is not an incremental merge. |
 | MySQL never connects | Check the connection table, database name, password, account host, database service, and network access. |
 | Table creation or migration fails | Check the database user's permissions and the exact SQL error in the server console. |
-
-https://github.com/FiBzYY/gmod-bhop-friction-fix
 | Timer does not start | Check database startup, imported/saved start and end zones, the exact map name, and the supporting zone entities. |
 | Missing weapon, models, materials, or fonts | Install the accompanying content and any content required by the map. |
 | Admin commands deny access | Check your SteamID in `Admin.Owners`, then restart and reconnect. |
 | Replays disappear after moving servers | Restore both the database and the replay files from the same backup. |
+
+https://github.com/FiBzYY/gmod-bhop-friction-fix
