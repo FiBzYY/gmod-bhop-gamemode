@@ -50,6 +50,11 @@ if not Theme then
 			return
 		end
 
+		if ops.Regular then
+			Settings:Register('preference.'..id, "Regular")
+			return
+		end
+
 		local idk 
 		for k, v in pairs(ops) do 
 			if istable(v) and v["Colours"] then
@@ -102,7 +107,7 @@ if not Theme then
 		local current = Settings:GetValue(prefID)
 
 		if current == name then
-			local fallback = data.options["Default"] and "Default" or next(data.options)
+			local fallback = data.options.Default and "Default" or data.options.Regular and "Regular" or next(data.options)
 			if fallback then
 				Settings:SetValue(prefID, fallback)
 			end
@@ -205,7 +210,32 @@ if not Theme then
 			},
 
 			["Toggles"] = {
+				["Timer"] = true,
+				["Zone Status"] = true,
+				["Style"] = true,
+				["Stage"] = true,
+				["Spectator HUD"] = true,
+				["Top Left"] = true,
+				["Bottom Left"] = true,
+				["Bottom Right"] = true
+			}
+		},
+
+		["Minimal"] = {
+			["Colours"] = {
+				["Text Colour"] = color_white
 			},
+
+			["Toggles"] = {
+				["Timer"] = true,
+				["Zone Status"] = true,
+				["Style"] = true,
+				["Stage"] = true,
+				["Spectator HUD"] = true,
+				["Top Left"] = false,
+				["Bottom Left"] = false,
+				["Bottom Right"] = false
+			}
 		}
 	})
 
@@ -527,15 +557,9 @@ if not Theme then
 
 			if not themeData or not themeData.options then return fallbackHUD, hudid end
 
-			local selectedPreset = self:GetOptions(hudid)
-
-			local storedTheme = Settings:GetValue(hudid)
-			if selectedPreset and storedTheme and storedTheme.options and storedTheme.options[selectedPreset] and not themeData.options[selectedPreset] then
-				themes[hudid].options[selectedPreset] = storedTheme.options[selectedPreset]
-			end
-
-			local thms = themeData.options
-			local selected = thms[selectedPreset] or thms[next(thms)]
+			local selectedPreset = base or self:GetOptions(hudid)
+			local thms = self:Get(hudid)
+			local selected = thms[selectedPreset] or thms.Regular or thms[next(thms)]
 
 			if not selected or not selected.Colours then
 				hudid = "hud.simple"
@@ -549,6 +573,30 @@ if not Theme then
 
 	-- Get theme for id
 	function Theme:Get(id)
-		return Settings:GetValue(id).options
+		local registered = themes[id]
+		local saved = Settings:GetValue(id)
+		if not saved or not saved.options then return registered.options end
+
+		-- Settings load after registration. Keep every custom preset alongside new built-ins.
+		if registered.ty == "HUD" and registered ~= saved then
+			for name, preset in pairs(registered.options) do
+				if not saved.options[name] or not saved.options[name].isCustom then
+					saved.options[name] = preset
+				end
+			end
+
+			if id == "hud.simple" then
+				for _, preset in pairs(saved.options) do
+					preset.Toggles = preset.Toggles or {}
+					for key, value in pairs(registered.options.Regular.Toggles) do
+						if preset.Toggles[key] == nil then preset.Toggles[key] = value end
+					end
+				end
+			end
+
+			themes[id] = saved
+		end
+
+		return saved.options
 	end
 end

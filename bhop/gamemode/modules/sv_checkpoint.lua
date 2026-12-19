@@ -184,6 +184,10 @@ function Checkpoints:Save(client)
     checkpoint.targetname = GetTargetName(client)
     checkpoint.classname = client:GetClass()
 
+    if GAMEMODE.MapData.SaveCheckpoint then
+        checkpoint.mapstate = GAMEMODE.MapData:SaveCheckpoint(client)
+    end
+
     if eventqueuefix then
         checkpoint.events = eventqueuefix.GetClientEvents(client)
     end
@@ -404,6 +408,10 @@ function Checkpoints:ProcessPendingTeleport(client, mv, cmd)
         client:SetGravity(teleportData.gravity)
     end
     client.boosterrestore = teleportData.boosterstate and table.Copy(teleportData.boosterstate) or nil
+
+    if GAMEMODE.MapData.RestoreCheckpoint then
+        GAMEMODE.MapData:RestoreCheckpoint(client, teleportData.mapstate)
+    end
 
     mv:SetOrigin(pos)
     mv:SetVelocity(vel)

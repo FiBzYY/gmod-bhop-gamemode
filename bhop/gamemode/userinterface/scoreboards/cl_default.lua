@@ -30,6 +30,78 @@ local servername = Core.ServerName
 local unsetcolour = Vector(-1, 0, 0)
 
 -----------------------------
+-- Scoreboard admin commands
+-----------------------------
+local function ConfirmRemoval(client, action)
+    GAMEMODE:ScoreboardHide()
+
+    local steamid = client:SteamID()
+    local ban = action == "ban"
+    local width, gap, row = UI:Scale(440), UI:Scale(10), UI:Scale(30)
+    local panel = UI:BasePanel(width, UI:Scale(ban and 180 or 140))
+    UI:DrawBanner(panel, L("menu_admin_" .. action) .. " - " .. steamid)
+
+    local name = panel:Add("DLabel")
+    name:SetPos(gap, row)
+    name:SetSize(width - gap * 2, row)
+    name:SetFont("ui.mainmenu.button")
+    name:SetTextColor(UI_TEXT1)
+    name:SetText(client:Nick())
+
+    local y = row * 2
+    local duration
+    if ban then
+        duration = UI:TextBox(panel, gap, y, width - gap * 2, row, false, UI_SECONDARY)
+        duration:SetPlaceholder(L("menu_minutes") .. " " .. L("menu_forever_hint"))
+        y = y + row + gap
+    end
+
+    local reason = UI:TextBox(panel, gap, y, width - gap * 2, row, false, UI_SECONDARY)
+    reason:SetPlaceholder(L("menu_reason"))
+    if ban then duration:RequestFocus() end
+    y = y + row + gap
+
+    local button = (width - gap * 3) / 2
+    UI:BuildSimpleButton(panel, L("menu_cancel"), function()
+        panel:Remove()
+    end, gap, y, button, row)
+
+    UI:BuildSimpleButton(panel, L("menu_confirm"), function()
+        local text = string.Trim(reason:GetText())
+        if ban then
+            local time = string.Trim(duration:GetText())
+            if time == "" then
+                duration:RequestFocus()
+                return
+            end
+
+            Admin:ExecuteCommand(action, {steamid, time, text})
+        else
+            Admin:ExecuteCommand(action, {steamid, text})
+        end
+
+        panel:Remove()
+    end, gap * 2 + button, y, button, row)
+end
+
+local function AddAdminOption(menu, client, action, spacer)
+    local command = Admin:GetCommandByPrefix(action)
+    if not command or not Admin:CheckAccess(lp(), command) then return end
+
+    if spacer then menu:AddSpacer() end
+
+    menu:AddOption(L("menu_admin_" .. action), function()
+        if not IsValid(client) then return end
+
+        if action == "kick" or action == "ban" then
+            ConfirmRemoval(client, action)
+        else
+            Admin:ExecuteCommand(action, {client:SteamID()})
+        end
+    end)
+end
+
+-----------------------------
 --  Create Main Scoreboard
 -----------------------------
 local function CreateScoreboard(shouldHide)
@@ -122,6 +194,8 @@ local function CreateScoreboard(shouldHide)
     scoreboard.specs.Paint = function() end 
 
     function bDermaMenu(v, a)
+        if not IsValid(v) then return end
+
         local b = PRIMARY
         local col = Color(b.r + 5, b.g + 5, b.b + 5, 255)
         local col2 = Color(b.r + 10, b.g + 10, b.b + 10, 255)
@@ -155,16 +229,11 @@ local function CreateScoreboard(shouldHide)
             gui.OpenURL("http://www.steamcommunity.com/profiles/" .. (v:IsBot() and util.SteamIDTo64(v.steamid) or v:SteamID64()))
         end)
 
-        if not v:IsBot() then 
-            scoreboard.menu:AddSpacer()
-
-            scoreboard.menu:AddOption(L("menu_admin_mute"), function() end)
-            scoreboard.menu:AddOption(L("menu_admin_gag"), function() end)
-
-            scoreboard.menu:AddSpacer()
-
-            scoreboard.menu:AddOption(L("menu_admin_kick"), function() end)
-            scoreboard.menu:AddOption(L("menu_admin_ban"), function() end)
+        if not v:IsBot() and Admin:CanTarget(lp(), v) then
+            AddAdminOption(scoreboard.menu, v, v:GetNWBool("AdminMute") and "unmute" or "mute", true)
+            AddAdminOption(scoreboard.menu, v, v:GetNWBool("AdminGag") and "ungag" or "gag")
+            AddAdminOption(scoreboard.menu, v, "kick", true)
+            AddAdminOption(scoreboard.menu, v, "ban")
         end
 
         for i = 1, scoreboard.menu:ChildCount() do 
@@ -201,7 +270,9 @@ local function CreateScoreboard(shouldHide)
             surface.DrawRect(0, 0, w, h)
         end
 
-        for k, v in pairs(scoreboard.spectators) do 
+        for k, v in pairs(scoreboard.spectators) do
+            if not IsValid(v) then continue end
+
             local x = scoreboard.smenu:AddSubMenu(v:Nick(), function() 
                 bDermaMenu(v, self.lst[k])
             end)

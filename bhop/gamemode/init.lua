@@ -208,16 +208,6 @@ function GM:PlayerDisconnected(client)
 end
 
 -----------------------------
--- GM:PlayerCanHearPlayersVoice
------------------------------
-function GM:PlayerCanHearPlayersVoice(listener, talker)
-    if not Iv(talker) or not Iv(listener) then return end
-    if talker.muted then return false end
-
-    return true
-end
-
------------------------------
 -- GM:PlayerCanPickupWeapon
 -----------------------------
 function GM:PlayerCanPickupWeapon(client, weapon)
@@ -496,9 +486,6 @@ end
 -- GM:PlayerSay
 -----------------------------
 function GM:PlayerSay(client, text, team)
-    -- Check if the player is gagged
-    if client.gagged then return "" end
-
     -- AFK System
     client.MV.LastActivity = ct()
     if client.MV.Away then 

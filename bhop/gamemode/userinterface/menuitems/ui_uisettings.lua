@@ -14,10 +14,23 @@ local themeLabels = {
     ["Speed Negative"] = "menu_theme_speed_negative",
     ["Speed Positive"] = "menu_theme_speed_positive",
     ["Strafe HUD"] = "menu_theme_strafe_hud",
+    ["Timer"] = "menu_theme_timer",
+    ["Zone Status"] = "menu_theme_zone_status",
+    ["Style"] = "menu_theme_style",
+    ["Stage"] = "menu_theme_stage",
+    ["Spectator HUD"] = "menu_theme_spectator_hud",
+    ["Top Left"] = "menu_theme_top_left",
+    ["Bottom Left"] = "menu_theme_bottom_left",
+    ["Bottom Right"] = "menu_theme_bottom_right",
     ["Start Zone"] = "menu_theme_zone_start",
     ["End Zone"] = "menu_theme_zone_end",
     ["Bonus Start"] = "menu_theme_bonus_start",
     ["Bonus End"] = "menu_theme_bonus_end",
+}
+
+local simpleToggles = {
+	"Timer", "Zone Status", "Style", "Stage", "Spectator HUD",
+	"Top Left", "Bottom Left", "Bottom Right"
 }
 
 function CreateHUDMenu(pan)
@@ -26,7 +39,7 @@ function CreateHUDMenu(pan)
 		pan.preset.dd:Remove()
 		pan.preset:Remove()
 
-		if (pan.tmp) then 
+		if IsValid(pan.tmp) then
 			pan.tmp:Remove()
 		end
 	end
@@ -65,26 +78,23 @@ function CreateHUDMenu(pan)
 	function pan:BuildOptionsOffHUD()
 		local current = Settings:GetValue('selected.hud')
 		local theme = Theme:Get(current)
-		local prests, a, i = {}, false, 1
-		for k, v in pairs(theme) do 
-			if v["Colours"] then 
-				table.insert(prests, {k, k})
-				if (k == Theme:GetOptions(current)) and not a then 
-					a = i 
-				end
-				i = i + 1
+		local selected = Theme:GetOptions(current)
+		local presets, selectedIndex = {}, 1
+		for name, preset in pairs(theme) do
+			if preset.Colours then
+				table.insert(presets, {name, name})
+				if name == selected then selectedIndex = #presets end
 			end
 		end
-		local bases = table.Copy(prests)
-		table.insert(prests, {L("menu_add_new"), 'new'})
+		local bases = table.Copy(presets)
+		table.insert(presets, {L("menu_add_new"), 'new'})
 
 		-- Preset
-		pan.preset = BuildSetting(pan, UI:Scale(2), UI:Scale(100), L("menu_theme_preset"), L("menu_hud_preset_desc"), 'dd', prests, a)
+		pan.preset = BuildSetting(pan, UI:Scale(2), UI:Scale(100), L("menu_theme_preset"), L("menu_hud_preset_desc"), 'dd', presets, selectedIndex)
 
 		-- Changing HUD 
 		function pan.preset.dd:OnSelect(index, value, data)
-			-- SAFTEY
-			if (pan.tmp) then 
+			if IsValid(pan.tmp) then
 				pan.tmp:Remove()
 			end
 
@@ -112,30 +122,40 @@ function CreateHUDMenu(pan)
 				name:SetTextColor(UI.mainmenu.themec['Text Colour 2'])
 
 				-- base 
-				local base = BuildDropdown(pan.tmp, 10, UI:Scale(122), UI:Scale(380), UI:Scale(30), bases)
+				local base = BuildDropdown(pan.tmp, 10, UI:Scale(122), UI:Scale(380), UI:Scale(30), bases, selectedIndex)
 
 				-- Continue 
-				local go = BuildSleekButton(pan.tmp, 10, UI:Scale(180), UI:Scale(380), UI:Scale(30), L("menu_create_preset"), function()
-					local name = name:GetValue()
-					local basePreset = base:GetValue()
+				BuildSleekButton(pan.tmp, 10, UI:Scale(180), UI:Scale(380), UI:Scale(30), L("menu_create_preset"), function()
+					local preset = string.Trim(name:GetValue())
+					if preset == "" or preset == "new" or theme[preset] then
+						name:SetText("")
+						name:SetPlaceholder(L("menu_preset_unique_name"))
+						name:RequestFocus()
+						return
+					end
+
+					local _, basePreset = base:GetSelected()
 					local build = Theme:GetPreference('HUD', basePreset)
-					Theme:BuildNew('HUD', name, select(2, selectedhud.dd:GetSelected()), basePreset, build)
-					Settings:SetValue('preference.'..select(2, selectedhud.dd:GetSelected()), name)
-					pan.preset.dd:AddChoice(name, name)
-					pan.preset.dd:ChooseOption(name, #prests + 1)
-					pan.tmp:Remove()
+					Theme:BuildNew('HUD', preset, current, basePreset, build)
+					pan:Reset()
+					pan:BuildOptionsOffHUD()
 				end)
-				local exit = BuildSleekButton(pan.tmp, 10, UI:Scale(220), UI:Scale(380), UI:Scale(30), L("menu_cancel"), function() pan.tmp:Remove() end)
-			else 
-				Settings:SetValue('preference.'..select(2, selectedhud.dd:GetSelected()), value)
+
+				BuildSleekButton(pan.tmp, 10, UI:Scale(220), UI:Scale(380), UI:Scale(30), L("menu_cancel"), function()
+					pan:Reset()
+					pan:BuildOptionsOffHUD()
+				end)
+				return
 			end
 
+			selectedIndex = index
+			Settings:SetValue('preference.' .. current, data)
 			pan:UpdateSettingsPanel()
 		end
 
 		-- Update 
 		function pan:UpdateSettingsPanel()
-			if pan.settings then 
+			if IsValid(pan.settings) then
 				pan.settings:Remove()
 			end
 
@@ -145,7 +165,11 @@ function CreateHUDMenu(pan)
 			local hudid = Settings:GetValue("selected.hud")
 			local preset = Settings:GetValue("preference." .. hudid)
 
-			local delete = BuildSleekButton(pan, 2, UI:Scale(150), pan:GetWide() - UI:Scale(4), UI:Scale(30), L("menu_delete_preset"), function()
+			pan.settings = pan:Add('DPanel')
+			pan.settings:SetPos(UI:Scale(2), UI:Scale(150))
+			pan.settings:SetWide(pan:GetWide() - UI:Scale(4))
+
+			BuildSleekButton(pan.settings, 0, 0, pan.settings:GetWide(), UI:Scale(30), L("menu_delete_preset"), function()
 				local themeData = Settings:GetValue(hudid)
 				if not themeData or not themeData.options[preset] then return end
 
@@ -156,49 +180,43 @@ function CreateHUDMenu(pan)
 				Theme:DeletePreset(hudid, preset)
 				pan:Reset()
 				pan:BuildOptionsOffHUD()
-
 			end)
 
-			pan.settings = pan:Add('DPanel')
-			pan.settings:SetPos(UI:Scale(2), UI:Scale(200))
-			pan.settings:SetSize(pan:GetWide() - UI:Scale(4), pan:GetTall() - UI:Scale(200))
-			pan.settings.Paint = function()
-				draw.SimpleText(L("menu_colour_selection"), "ui.mainmenu.title2", 0, 0, color_white, TEXT_ALIGN_LEFT)
-				draw.SimpleText(L("menu_toggle_selection"), "ui.mainmenu.title2", 0, (pan.settinamount or 0) * UI:Scale(26) + (UI:Scale(10) * ((pan.settinamount or 0) - UI:Scale(1))) + UI:Scale(16), color_white, TEXT_ALIGN_LEFT)
-			end 
-
-			-- get dem colours boiiiiii
-			local i = 1
-			local SETTINZ = {}
-			for k, v in pairs(theme.Colours) do 
-				BuildSetting(pan.settings, 0, UI:Scale(380) * i + (UI:Scale(10) * (i - 1)), L(themeLabels[k] or k), L("menu_theme_colour_desc", nil, {setting = L(themeLabels[k] or k)}), 'cp', {v}, function(col, self)
-					Theme:UpdateValue(select(2, selectedhud.dd:GetSelected()), select(2, pan.preset.dd:GetSelected()), 'Colours', k, col)
+			local simple = hudid == "hud.simple"
+			local colourY = UI:Scale(46)
+			local y = simple and colourY or colourY + UI:Scale(28)
+			for k, v in pairs(theme.Colours) do
+				local label = L(themeLabels[k] or k)
+				local row = BuildSetting(pan.settings, 0, y, label, L("menu_theme_colour_desc", nil, {setting = label}), 'cp', {v}, function(col)
+					Theme:UpdateValue(hudid, preset, 'Colours', k, col)
 				end)
-				i = i + 1
+				y = y + row:GetTall()
 			end
-			pan.settinamount = i
-			for k, v in pairs(theme.Toggles) do 
-				BuildSetting(pan.settings, 0, UI:Scale(25) * i + (UI:Scale(10) * (i - 1)) + UI:Scale(46), L(themeLabels[k] or k), L("menu_theme_toggle_desc", nil, {setting = L(themeLabels[k] or k)}), 'tg', v)
 
-				local settingPanel = pan.settings:GetChildren()[#pan.settings:GetChildren()]
-				if settingPanel and settingPanel.tg then
-					settingPanel.tg.OnMousePressed = function(self)
+			local toggleY
+			if next(theme.Toggles) then
+				toggleY = y + UI:Scale(4)
+				y = toggleY + UI:Scale(28)
+				local keys = simple and simpleToggles or table.GetKeys(theme.Toggles)
+				for _, k in ipairs(keys) do
+					local label = L(themeLabels[k] or k)
+					local row = BuildSetting(pan.settings, 0, y, label, L("menu_theme_toggle_desc", nil, {setting = label}), 'tg', theme.Toggles[k])
+					row.tg.OnMousePressed = function(self)
 						self.togglestate = not self.togglestate
-
-						local hudid = Settings:GetValue("selected.hud")
-						local preset = Settings:GetValue("preference." .. hudid)
-
 						Theme:UpdateValue(hudid, preset, "Toggles", k, self.togglestate)
-
-						if pan and pan.UpdateSettingsPanel then
-							timer.Simple(0, function()
-								pan:UpdateSettingsPanel()
-							end)
-						end
 					end
+					y = y + row:GetTall()
 				end
+			end
 
-				i = i + 1
+			pan.settings:SetTall(y)
+			pan.settings.Paint = function()
+				if not simple then
+					draw.SimpleText(L("menu_colour_selection"), "ui.mainmenu.title2", 0, colourY, UI_TEXT1, TEXT_ALIGN_LEFT)
+				end
+				if toggleY then
+					draw.SimpleText(L("menu_toggle_selection"), "ui.mainmenu.title2", 0, toggleY, UI_TEXT1, TEXT_ALIGN_LEFT)
+				end
 			end
 		end
 		pan:UpdateSettingsPanel()

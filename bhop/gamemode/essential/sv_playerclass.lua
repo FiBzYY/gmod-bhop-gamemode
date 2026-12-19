@@ -266,9 +266,11 @@ function PLAYER:Load(client)
         client:SetNWInt(setting, math.Clamp(speed, 0, 3500))
     end
 
-    -- Is muted?
+    -- Restore the voice and chat restrictions shown on the scoreboard.
     client.gagged = client:GetPData("is_gagged") == "1"
     client.muted = client:GetPData("is_muted") == "1"
+    client:SetNWBool("AdminGag", client.gagged)
+    client:SetNWBool("AdminMute", client.muted)
 
     -- Telefix Mei
     client.TeleFix = { Enabled = false }

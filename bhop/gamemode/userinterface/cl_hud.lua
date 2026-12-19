@@ -37,7 +37,7 @@ local ipairs, type, find = ipairs, type, string.find
 local abs, ceil, mx = math.abs, math.ceil, math.max
 local fl, fo = math.floor, string.format
 local syncOffset, syncGain, maxSegmentWidth, BUFFER = 0, 10, 0.25, 10
-local shadow, col1 = Color(25, 25, 25), Color(142, 42, 42)
+local shadow = Color(25, 25, 25)
 local fb, ik, lp = bit.band, input.IsKeyDown, LocalPlayer
 local BOOST_COOLDOWN = 1
 
@@ -342,6 +342,104 @@ local function GetFJTColour(ticks, alpha)
     return Color(255, 255, 255, alpha)
 end
 
+local function DrawFlowBox(x, y, w, h, fill, outline, thickness, label, text)
+	SetDrawColor(fill)
+	DrawRect(x, y, w, h)
+
+	if outline then
+		SetDrawColor(outline)
+		DrawOutlinedRect(x, y, w, h, thickness)
+	end
+
+	if label then
+		DrawText(label, "HUDTimer", x + w / 2, y + h / 2, text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+end
+
+local function DrawSimpleTimer(pl, finished, x, y)
+	local status
+	if finished then
+		status = TIMER:GetFormatted(pl.finished, 2)
+	elseif pl.time then
+		status = TIMER:GetFormatted(TIMER:GetTime(pl), 1)
+	else
+		status = L("disabled")
+	end
+
+	local showdiff = setting_timediff:GetBool()
+	local wrdelta, wrcolour = "", color_white
+	if showdiff then wrdelta, wrcolour = TIMER:GetWRTimeDiff(pl, pl.wrtime, true, false) end
+
+	local textFont = "hud.simplefont"
+	local baseText = L("timer_time", nil, {status = status})
+
+	if showdiff and wrdelta ~= "" then
+		surface.SetFont(textFont)
+		local fontSize, fontWeight = UI:ScaleFont(21), UI:ScaleFontWeight(900)
+
+		-- Keep the current line only, and remeasure when its text or font changes.
+		if simpleTime.size ~= fontSize or simpleTime.weight ~= fontWeight then
+			simpleTime.size, simpleTime.weight = fontSize, fontWeight
+			simpleTime.base, simpleTime.diff = nil, nil
+			simpleTime.closeWidth, simpleTime.closeHeight = GetTextSize(")")
+		end
+
+		if simpleTime.base ~= baseText then
+			simpleTime.base = baseText
+			simpleTime.text = baseText .. " ("
+			simpleTime.width, simpleTime.height = GetTextSize(simpleTime.text)
+		end
+
+		if simpleTime.diff ~= wrdelta then
+			simpleTime.diff = wrdelta
+			simpleTime.diffWidth, simpleTime.diffHeight = GetTextSize(wrdelta)
+		end
+
+		local totalW = simpleTime.width + simpleTime.diffWidth + simpleTime.closeWidth
+		local startX = x - (totalW / 2)
+		local wrX = startX + simpleTime.width
+
+		-- SimpleText measures again; these chunks already have their dimensions.
+		surface.SetTextColor(255, 255, 255, 255)
+		surface.SetTextPos(ceil(startX), ceil(y - simpleTime.height / 2))
+		surface.DrawText(simpleTime.text)
+
+		surface.SetTextColor(wrcolour.r, wrcolour.g, wrcolour.b, wrcolour.a)
+		surface.SetTextPos(ceil(wrX), ceil(y - simpleTime.diffHeight / 2))
+		surface.DrawText(wrdelta)
+
+		surface.SetTextColor(255, 255, 255, 255)
+		surface.SetTextPos(ceil(wrX + simpleTime.diffWidth), ceil(y - simpleTime.closeHeight / 2))
+		surface.DrawText(")")
+	else
+		DrawText(baseText, textFont, x, y, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+end
+
+local function DrawSimpleStage(pl, x, y, colour)
+	local font = "hud.simplefont"
+	local text = L("timer_stage", nil, {
+		stage = pl.stageID or 1,
+		max = pl.maxStages or 0,
+		time = TIMER:GetFormatted(pl.stageTime or 0, 3)
+	})
+
+	local diff, diffColour = TIMER:GetStageTimeDiff(pl, true, false, 2)
+	if not diff or diff == "" then
+		DrawText(text, font, x, y, colour, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		return
+	end
+
+	surface.SetFont(font)
+	local prefix = text .. " ("
+	local prefixWidth, diffWidth = GetTextSize(prefix), GetTextSize(diff)
+	local startX = x - (prefixWidth + diffWidth + GetTextSize(")")) / 2
+
+	DrawText(prefix, font, startX, y, colour, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	DrawText(diff, font, startX + prefixWidth, y, diffColour, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	DrawText(")", font, startX + prefixWidth + diffWidth, y, colour, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+end
+
 -----------------------------
 -- Tabled Themes
 -----------------------------
@@ -494,94 +592,52 @@ HUD.Themes = {
 
 	-- Flow Network
 	["hud.flow"] = function(pl, data)
-		-- Size
-		local width = UI:Scale(230)
-		local height = UI:Scale(95)
-
-		-- Positions
-		local xPos = UI:Scale(40)
-		local yPos = UI:Scale(40)
-
 		local theme = Theme:GetPreference("HUD")
-		local BASE = theme["Colours"]["Secondary Colour"]
-		local INNER = theme["Colours"]["Primary Colour"]
-		local BAR = theme["Colours"]["Accent Colour"]
-		local TEXT = theme["Colours"]["Text Colour"]
-		local OUTLINE = theme["Toggles"]["Outlines"] and theme["Colours"]["Outlines Colour"] or Color(0, 0, 0, 0)
-        local STRAFEHUD = theme["Toggles"] and theme["Toggles"]["Strafe HUD"]
+		local colours, toggles = theme.Colours, theme.Toggles
+		local base, inner = colours["Secondary Colour"], colours["Primary Colour"]
+		local bar, text = colours["Accent Colour"], colours["Text Colour"]
+		local outline = toggles["Outlines"] and colours["Outlines Colour"]
+		local thickness = mx(1, fl(UI:Scale(1) + 0.5))
 
-		-- Strafe HUD?
-		if STRAFEHUD then
-			xPosHUD = xPos + UI:Scale(5)
+		local width, height = fl(UI:Scale(230) + 0.5), fl(UI:Scale(95) + 0.5)
+		local margin, padding = fl(UI:Scale(40) + 0.5), fl(UI:Scale(5) + 0.5)
+		local top = ScrH() - margin - height
+		local innerY, innerWidth = top + padding, width - padding * 2
+		local bottom = top + height - padding
 
-			-- Height/Width is a bit different on this
-			heightHUD = height + UI:Scale(35)
-			widthHUD = width
+		if toggles["Strafe HUD"] then
+			local keys = Movement:GetStrafeData(pl)
+			-- Centre the taller strafe panel on the timer.
+			local strafeHeight = fl(UI:Scale(130) + 0.5)
+			local strafeTop = top - fl((strafeHeight - height) / 2)
+			local infoY = strafeTop + padding
+			local panelX = ScrW() - margin - width
+			local leftX = panelX + padding
+			local keyWidth = fl((innerWidth - padding) / 2)
+			local rightX = leftX + innerWidth - keyWidth
+			local keyHeight = fl(UI:Scale(27) + 0.5)
+			local mouseY = strafeTop + strafeHeight - padding - keyHeight
+			local keyY = mouseY - padding - keyHeight
+			local infoHeight = keyY - padding - infoY
 
-			-- Easy calculations
-			local x, y, w, h = 0, 0, 0, 0
-			local data = Movement:GetStrafeData(pl)
+			DrawFlowBox(panelX, strafeTop, width, strafeHeight, base, outline, thickness)
+			DrawFlowBox(leftX, infoY, innerWidth, infoHeight, inner, outline, thickness)
+			DrawFlowBox(leftX, keyY, keyWidth, keyHeight, keys.a and bar or inner, outline, thickness, L("key_a"), text)
+			DrawFlowBox(rightX, keyY, keyWidth, keyHeight, keys.d and bar or inner, outline, thickness, L("key_d"), text)
+			DrawFlowBox(leftX, mouseY, keyWidth, keyHeight, keys.mouseL and bar or inner, outline, thickness, L("move_left"), text)
+			DrawFlowBox(rightX, mouseY, keyWidth, keyHeight, keys.mouseR and bar or inner, outline, thickness, L("move_right"), text)
 
-			local MouseLeft, MouseRight = nil, nil
-			if data.mouseL then 
-				MouseLeft = col1
-			elseif data.mouseR then 
-				MouseRight = col1
-			end
+			local firstY, secondY = infoY + infoHeight / 4, infoY + infoHeight * 3 / 4
+			local labelX, valueX = leftX + UI:Scale(8), leftX + innerWidth - UI:Scale(8)
+			DrawText(L("hud_extras"), "HUDTimer", labelX, firstY, text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			DrawText(L("hud_strafes", nil, {count = pl.strafes or 0}), "HUDTimer", labelX, secondY, text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			DrawText(L("hud_sync", nil, {sync = pl.sync or 0}), "HUDTimer", valueX, secondY, text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 
-			SetDrawColor(BASE)
-			DrawRect(ScrW() - xPosHUD - widthHUD, ScrH() - yPos - heightHUD, widthHUD + UI:Scale(5), heightHUD)
-
-			-- Draw inners
-			SetDrawColor(INNER)
-			DrawRect(ScrW() - xPosHUD + UI:Scale(5) - widthHUD, ScrH() - yPos - (heightHUD - UI:Scale(5)), widthHUD - UI:Scale(5), UI:Scale(55))
-			
-			-- A
-			x, y, w, h = ScrW() - xPosHUD + UI:Scale(5) - widthHUD, ScrH() - yPos - (heightHUD - UI:Scale(65)), (widthHUD / 2) - UI:Scale(5), UI:Scale(27)
-			SetDrawColor(data.a and BAR or INNER)
-			DrawRect(x, y, w, h)
-			DrawText(L("key_a"), "HUDTimer", x + w/2, y + h/2, TEXT, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-
-			-- D
-			x, y = ScrW() - xPosHUD + UI:Scale(5) - widthHUD/2, ScrH() - yPos - (heightHUD - UI:Scale(65))
-			SetDrawColor(data.d and BAR or INNER)
-			DrawRect(x, y, w, h)
-			DrawText(L("key_d"), "HUDTimer", x + w/2, y + h/2, TEXT, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-
-			-- Left
-			x, y = ScrW() - xPosHUD + UI:Scale(5) - widthHUD, ScrH() - yPos - (heightHUD - UI:Scale(97))
-			SetDrawColor(data.mouseL and BAR or INNER)
-			DrawRect(x, y, w, h)
-			DrawText(L("move_left"), "HUDTimer", x + w/2, y + h/2, TEXT, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-			
-			-- Right
-			x = ScrW() - xPosHUD + UI:Scale(5) - widthHUD/2
-			SetDrawColor(data.mouseR and BAR or INNER)
-			DrawRect(x, y, w, h)
-			DrawText(L("move_right"), "HUDTimer", x + w/2, y + h/2, TEXT, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-
-			-- Extra Keys
-			x, y = ScrW() - xPosHUD + UI:Scale(15) - widthHUD, ScrH() - yPos - (heightHUD - UI:Scale(20))
-			DrawText(L("hud_extras"), "HUDTimer", x, y, TEXT, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-
-			-- Strafes
-			DrawText(L("hud_strafes", nil, {count = pl.strafes or 0}), "HUDTimer", x, y + UI:Scale(23), TEXT, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-
-			x = ScrW() - xPosHUD - UI:Scale(10)
-			DrawText(L("menu_duck"), "HUDTimer", x, y, data.duck and BAR or TEXT, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-			DrawText(L("jump"), "HUDTimer", x - UI:Scale(42), y, data.jump and BAR or TEXT, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-			DrawText(L("key_s"), "HUDTimer", x - UI:Scale(88), y, data.s and BAR or TEXT, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-			DrawText(L("key_w"), "HUDTimer", x - UI:Scale(108), y, data.w and BAR or TEXT, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-			DrawText(L("hud_sync", nil, {sync = pl.sync or 0}), "HUDTimer", x, y + UI:Scale(23), TEXT, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-
-			-- Outlines
-			SetDrawColor(OUTLINE)
-			DrawOutlinedRect(ScrW() - xPosHUD - widthHUD, ScrH() - yPos - heightHUD, widthHUD + 5, heightHUD)
-			DrawOutlinedRect(ScrW() - xPosHUD + 5 - widthHUD, ScrH() - yPos - (heightHUD - 5), widthHUD - 5, 55)
-			DrawOutlinedRect(ScrW() - xPosHUD + 5 - widthHUD, ScrH() - yPos - (heightHUD - 65), (widthHUD / 2) - 5, 27)
-			DrawOutlinedRect(ScrW() - xPosHUD + 5 - widthHUD/2, ScrH() - yPos - (heightHUD - 65), (widthHUD / 2) - 5, 27)
-			DrawOutlinedRect(ScrW() - xPosHUD + 5 - widthHUD, ScrH() - yPos - (heightHUD - 97), (widthHUD / 2) - 5, 27)
-			DrawOutlinedRect(ScrW() - xPosHUD + 5 - widthHUD/2, ScrH() - yPos - (heightHUD - 97), (widthHUD / 2) - 5, 27)
+			local x = valueX
+			x = x - DrawText(L("menu_duck"), "HUDTimer", x, firstY, keys.duck and bar or text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER) - padding
+			x = x - DrawText(L("jump"), "HUDTimer", x, firstY, keys.jump and bar or text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER) - padding
+			x = x - DrawText(L("key_s"), "HUDTimer", x, firstY, keys.s and bar or text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER) - padding
+			DrawText(L("key_w"), "HUDTimer", x, firstY, keys.w and bar or text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 		end
 
 		-- In spec
@@ -634,32 +690,32 @@ HUD.Themes = {
 			pb = L("leave_zone_start_timer")
 		end
 
-		-- Draw base 
-		SetDrawColor(BASE)
-		DrawRect(xPos, ScrH() - yPos - UI:Scale(95), width, height)
+		local innerX = margin + padding
+		local barHeight = fl(UI:Scale(25) + 0.5)
+		local barY = bottom - barHeight
+		DrawFlowBox(margin, top, width, height, base, outline, thickness)
+		DrawFlowBox(innerX, innerY, innerWidth, barY - padding - innerY, inner, outline, thickness)
 
-		-- Draw inners
-		SetDrawColor(INNER)
-		DrawRect(xPos + UI:Scale(5), ScrH() - yPos - UI:Scale(90), width - 10, UI:Scale(55))
-		DrawRect(xPos + UI:Scale(5), ScrH() - yPos - UI:Scale(30), width - 10, UI:Scale(25))
+		-- Draw the speed outline last so the fill never covers it.
+		SetDrawColor(inner)
+		DrawRect(innerX, barY, innerWidth, barHeight)
+		SetDrawColor(bar)
+		DrawRect(innerX, barY, fl(innerWidth * clamp(speed, 0, 3500) / 3500), barHeight)
+		if outline then
+			SetDrawColor(outline)
+			DrawOutlinedRect(innerX, barY, innerWidth, barHeight, thickness)
+		end
 
-		-- Bar
-		local cp = clamp(speed, 0, 3500) / 3500
-		SetDrawColor(BAR)
-		DrawRect(xPos + UI:Scale(5), ScrH() - yPos - UI:Scale(30), cp * UI:Scale(220), UI:Scale(25))
-
-		-- Text
-		DrawText(time, "HUDTimer", (currentf ~= "" and xPos + UI:Scale(12) or xPos + width / 2), ScrH() - yPos - UI:Scale(75), TEXT, (currentf != "" and TEXT_ALIGN_LEFT or TEXT_ALIGN_CENTER), TEXT_ALIGN_CENTER)
-		DrawText(pb, "HUDTimer", (currentf ~= "" and xPos + UI:Scale(13) or xPos + width / 2), ScrH() - yPos - UI:Scale(50), TEXT, (currentf != "" and TEXT_ALIGN_LEFT or TEXT_ALIGN_CENTER), TEXT_ALIGN_CENTER)
-		DrawText(L("hud_speed_units", nil, {speed = speed}), "HUDTimer", xPos + UI:Scale(115), ScrH() - yPos - UI:Scale(18), TEXT, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-		DrawText(currentf, "HUDTimer", xPos + width - UI:Scale(12), ScrH() - yPos - UI:Scale(75), TEXT, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-		DrawText(personalf, "HUDTimer", xPos + width - UI:Scale(12), ScrH() - yPos - UI:Scale(50), TEXT, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-
-		-- Draw Outlines
-		SetDrawColor(OUTLINE)
-		DrawOutlinedRect(xPos, ScrH() - yPos - UI:Scale(95), width, height)
-		DrawOutlinedRect(xPos + UI:Scale(5), ScrH() - yPos - UI:Scale(90), width - UI:Scale(10), UI:Scale(55))
-		DrawOutlinedRect(xPos + UI:Scale(5), ScrH() - yPos - UI:Scale(30), width - UI:Scale(10), UI:Scale(25))
+		local centerX = margin + width / 2
+		local labelX = currentf ~= "" and margin + UI:Scale(12) or centerX
+		local align = currentf ~= "" and TEXT_ALIGN_LEFT or TEXT_ALIGN_CENTER
+		local valueX = margin + width - UI:Scale(12)
+		local timeY, pbY = top + UI:Scale(20), top + UI:Scale(45)
+		DrawText(time, "HUDTimer", labelX, timeY, text, align, TEXT_ALIGN_CENTER)
+		DrawText(pb, "HUDTimer", labelX, pbY, text, align, TEXT_ALIGN_CENTER)
+		DrawText(currentf, "HUDTimer", valueX, timeY, text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+		DrawText(personalf, "HUDTimer", valueX, pbY, text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+		DrawText(L("hud_speed_units", nil, {speed = speed}), "HUDTimer", centerX, barY + barHeight / 2, text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 	end,
 
 	["hud.momentum"] = function(pl, data)
@@ -863,30 +919,30 @@ HUD.Themes = {
 	end,
 
 	["hud.simple"] = function(pl, data)
-		local theme = Theme:GetPreference("HUD")
-		local tc = theme["Colours"]["Text Colour"]
-		local wr, wrn
-		local mode, style = TIMER:GetMode(pl), TIMER:GetStyle(pl)
-		local isBot = pl:IsBot()
-
 		if data.strafe then return end
-		overwrite_ssj = false 
 
-		if lp():Team() == TEAM_SPECTATOR then 
-			local name = pl:Nick()
-			if isBot then 
-				name = pl.pb and L("hud_replay_name", nil, {style = TIMER:GetFullStateByStyleMode(pl.style, pl.mode), player = pl.name or L("waiting")}) or L("waiting")
-				if pl:Nick() == "Multi-Style Replay" then 
-					overwrite_ssj = L("change_replay_hint")
+		local theme = Theme:GetPreference("HUD")
+		local tc, toggles = theme.Colours["Text Colour"], theme.Toggles
+		local isBot = pl:IsBot()
+		local showSpec = toggles["Spectator HUD"] ~= false
+
+		overwrite_ssj = false
+
+		if lp():Team() == TEAM_SPECTATOR then
+			local multiReplay = isBot and pl:Nick() == "Multi-Style Replay"
+			if showSpec then
+				local name = pl:Nick()
+				if isBot then
+					name = pl.pb and L("hud_replay_name", nil, {style = TIMER:GetFullStateByStyleMode(pl.style, pl.mode), player = pl.name or L("waiting")}) or L("waiting")
+					if multiReplay then overwrite_ssj = L("change_replay_hint") end
 				end
+
+				DrawText(L("hud_spectating"), "hud.simplefont", ScrW() / 2, UI:Scale(30), tc, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+				DrawText(name or L("waiting"), "hud.simplefont", ScrW() / 2, UI:Scale(56), tc, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 			end
 
-			-- Say there name 
-			DrawText(L("hud_spectating"), "hud.simplefont", ScrW() / 2, UI:Scale(30), tc2, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-			DrawText(name or L("waiting"), "hud.simplefont", ScrW() / 2, UI:Scale(56), tc, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-
-			-- Did I press E 
-			if ik(KEY_E) and (not lp().cane) and isBot and pl:Nick() == "Multi-Style Replay" and (not lp():IsTyping()) then 
+			-- Keep the replay shortcut available with the spectator HUD hidden.
+			if multiReplay and ik(KEY_E) and not lp().cane and not lp():IsTyping() then
 				lp():ConCommand("say !replay")
 				lp().cane = true
 				timer_Simple(1, function()
@@ -895,49 +951,20 @@ HUD.Themes = {
 			end
 		end
 
-		if (not TIMER.WorldRecord) or (not TIMER.WorldRecord[mode]) or (not TIMER.WorldRecord[mode][style]) then 
-			wr = L("hud_no_time_recorded")
-			wrn = ""
-		else 
-			wr = TIMER:GetFormatted(TIMER.WorldRecord[mode][style].time, 1)
-			wrn = "(" .. TIMER.WorldRecord[mode][style].name .. ")"
+		if toggles["Top Left"] ~= false then
+			local records = TIMER.WorldRecord and TIMER.WorldRecord[TIMER:GetMode(pl)]
+			local record = records and records[TIMER:GetStyle(pl)]
+			local wr = record and TIMER:GetFormatted(record.time, 1) or L("hud_no_time_recorded")
+			local wrn = record and "(" .. record.name .. ")" or ""
+			local personal = TIMER:GetFormatted(data.pb or 0, 1)
+			local tier = tonumber(mapTier) == TIMER.KZTier and "KZ" or L("command_map_tier", nil, {tier = mapTier or 0})
+
+			DrawText(L("hud_map", nil, {map = game.GetMap(), tier = tier}), "hud.simplefont", UI:Scale(10), UI:Scale(8), tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			DrawText(L("hud_world_record", nil, {time = wr, player = wrn}), "hud.simplefont", UI:Scale(9), UI:Scale(28), tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+			DrawText(L("hud_personal_best", nil, {time = personal}), "hud.simplefont", UI:Scale(10), UI:Scale(48), tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
 		end
 
-		-- Top 
-		local personal = TIMER:GetFormatted(data.pb or 0, 1)
-		DrawText(L("hud_map", nil, {map = game.GetMap(), tier = tonumber(mapTier) == TIMER.KZTier and "KZ" or L("command_map_tier", nil, {tier = mapTier or 0})}), "hud.simplefont", UI:Scale(10), UI:Scale(8), tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-		DrawText(L("hud_world_record", nil, {time = wr, player = wrn}), "hud.simplefont", UI:Scale(9), UI:Scale(28), tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-		DrawText(L("hud_personal_best", nil, {time = personal}), "hud.simplefont", UI:Scale(10), UI:Scale(48), tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-
-		local zonestatus = TIMER:GetFullState(pl)
-		local placement, pb = TIMER:GetPersonalBest(pl)
 		local speed = TIMER:GetSpeedFormatted(pl)
-		placement = tonumber(placement) or 0
-
-		local ranktext = " "
-		local jumps = L("hud_jumps", nil, {count = pl.jumps or 0})
-		local sync = L("hud_sync", nil, {sync = pl.sync or 0})
-		local startDisabled = (not pl:GetNWInt("inPractice", false)) and (pl.time == false)
-
-		if (not pl:GetNWInt("inPractice", false)) and (pl.time == false) then 
-			zonestatus = L("menu_theme_zone_start")
-
-			if not pl:IsBot() then 
-				if placement <= 0 then 
-					ranktext = " "
-				else 
-					ranktext = " "
-				end 
-				jumps = ""
-				sync = ""
-			end
-		end
-
-		if pl:GetNWInt("inPractice", false) then
-			zonestatus = L("practicing")
-		elseif pl.InStartZone then
-			zonestatus = L("menu_theme_zone_start")
-		end
 
 		local function FadeWhite(alpha)
 			return Color(255, 255, 255, alpha or 255)
@@ -983,118 +1010,52 @@ HUD.Themes = {
 			DrawText(")", font, startX + openW + percentW + commaW + diffW, y, FadeWhite(alpha), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		end
 
-		-- cur time 
-		local status = L("disabled")
-		local time = TIMER:GetTime(pl)
-
-		-- Checks
-		if pl.time then status = TIMER:GetFormatted(time, 1) end
-
-		if pl.finished and not pl.status then 
-			status = TIMER:GetFormatted(pl.finished, 2)
-			zonestatus = L("map_completed_hud")
-		end
-
-		local showdiff = setting_timediff:GetBool()
-		local wrdelta, wrcolour = "", color_white
-		if showdiff then wrdelta, wrcolour = TIMER:GetWRTimeDiff(pl, pl.wrtime, true, false) end
-
-		local textFont = "hud.simplefont"
-		local baseText = L("timer_time", nil, {
-			status = status
-		})
-
+		-- Keep visible lines together when a preset hides part of the centre HUD.
 		local x, y = ScrW() / 2, ScrH() - UI:Scale(130)
+		local spacing = UI:Scale(30)
+		local finished = pl.finished and not pl.status
+		local practice = pl:GetNWBool("inPractice", false)
+		local startDisabled = not practice and pl.time == false
 
-		if showdiff and wrdelta ~= "" then 
-			surface.SetFont(textFont)
-			local fontSize, fontWeight = UI:ScaleFont(21), UI:ScaleFontWeight(900)
-
-			-- Keep the current line only, and remeasure when its text or font changes.
-			if simpleTime.size ~= fontSize or simpleTime.weight ~= fontWeight then
-				simpleTime.size, simpleTime.weight = fontSize, fontWeight
-				simpleTime.base, simpleTime.diff = nil, nil
-				simpleTime.closeWidth, simpleTime.closeHeight = GetTextSize(")")
-			end
-
-			if simpleTime.base ~= baseText then
-				simpleTime.base = baseText
-				simpleTime.text = baseText .. " ("
-				simpleTime.width, simpleTime.height = GetTextSize(simpleTime.text)
-			end
-
-			if simpleTime.diff ~= wrdelta then
-				simpleTime.diff = wrdelta
-				simpleTime.diffWidth, simpleTime.diffHeight = GetTextSize(wrdelta)
-			end
-
-			local totalW = simpleTime.width + simpleTime.diffWidth + simpleTime.closeWidth
-			local startX = x - (totalW / 2)
-			local wrX = startX + simpleTime.width
-
-			-- SimpleText measures again; these chunks already have their dimensions.
-			surface.SetTextColor(255, 255, 255, 255)
-			surface.SetTextPos(ceil(startX), ceil(y - simpleTime.height / 2))
-			surface.DrawText(simpleTime.text)
-
-			surface.SetTextColor(wrcolour.r, wrcolour.g, wrcolour.b, wrcolour.a)
-			surface.SetTextPos(ceil(wrX), ceil(y - simpleTime.diffHeight / 2))
-			surface.DrawText(wrdelta)
-
-			surface.SetTextColor(255, 255, 255, 255)
-			surface.SetTextPos(ceil(wrX + simpleTime.diffWidth), ceil(y - simpleTime.closeHeight / 2))
-			surface.DrawText(")")
-		else 
-			DrawText(baseText, textFont, x, y, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		if toggles["Timer"] ~= false then
+			DrawSimpleTimer(pl, finished, x, y)
+			y = y + spacing
 		end
 
-		local displayStage = (pl.lastStageID and pl.lastStageID > 0) and pl.stageID or 1 
-		local diffText, diffColor = TIMER:GetStageTimeDiff(pl, true, false, 2)
-		local baseText = L("timer_stage", nil, {
-			stage = displayStage,
-			max = pl.maxStages or 0,
-			time = TIMER:GetFormatted(pl.stageTime or 0, 3)
-		})
-
-		local font = "hud.simplefont"
-		local x, y = ScrW() / 2, ScrH() - UI:Scale(100)
-
-		surface.SetFont(font)
-
-		local baseW = GetTextSize(baseText)
-		local diffW, closeW = 0, 0
-
-		if diffText and diffText ~= "" then 
-			diffW = GetTextSize(diffText)
-			closeW = GetTextSize(")")
+		local hasStage = pl.lastStageID and pl.lastStageID > 0 and TIMER:GetMode(pl) > 0
+		if hasStage and toggles["Stage"] ~= false then
+			DrawSimpleStage(pl, x, y, tc)
+			y = y + spacing
 		end
 
-		local totalW = baseW + diffW + closeW
-		local startX = x - (totalW / 2)
-
-		if TIMER:GetMode(pl) > 0 and pl.lastStageID and pl.lastStageID > 0 then
-			DrawText(baseText, font, startX, y, tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-
-			if diffText and diffText ~= "" then 
-				DrawText(" (", font, startX + baseW, y, tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-				DrawText(diffText, font, startX + baseW + GetTextSize(" ("), y, diffColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-				DrawText(")", font, startX + baseW + GetTextSize(" (" .. diffText), y, tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		local status
+		if finished or practice or startDisabled or pl.InStartZone then
+			if toggles["Zone Status"] ~= false then
+				status = L(finished and "map_completed_hud" or practice and "practicing" or "menu_theme_zone_start")
 			end
-
-			DrawText(zonestatus, "hud.simplefont", ScrW() / 2, ScrH() - UI:Scale(70), tc, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-		else 
-			DrawText(zonestatus, "hud.simplefont", ScrW() / 2, y, tc, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-
-			if not pl:IsBot() then
-				DrawText(ranktext, "hud.simplefont", ScrW() / 2, ScrH() - UI:Scale(70), tc, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-			elseif pl.time and pl.pb then
-				local per = ceil((TIMER:GetTime(pl) / pl.pb) * 100)
-				DrawText(L("timer_progress", nil, {percent = per}), "hud.simplefont", ScrW() / 2, ScrH() - UI:Scale(70), tc, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-			end
+		elseif toggles["Style"] ~= false then
+			status = TIMER:GetFullState(pl)
 		end
 
-		DrawText(pl:IsBot() and "" or sync, "hud.simplefont", ScrW() - UI:Scale(100), ScrH() - UI:Scale(70), tc, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)	
-		DrawText(pl:IsBot() and "" or jumps, "hud.simplefont", UI:Scale(100), ScrH() - UI:Scale(70), tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)	
+		if status then
+			DrawText(status, "hud.simplefont", x, y, tc, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			y = y + spacing
+		end
+
+		if showSpec and isBot and not hasStage and pl.time and pl.pb then
+			local per = ceil((TIMER:GetTime(pl) / pl.pb) * 100)
+			DrawText(L("timer_progress", nil, {percent = per}), "hud.simplefont", x, y, tc, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+
+		if isBot or startDisabled then return end
+
+		if toggles["Bottom Left"] ~= false then
+			DrawText(L("hud_jumps", nil, {count = pl.jumps or 0}), "hud.simplefont", UI:Scale(100), ScrH() - UI:Scale(70), tc, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		end
+
+		if toggles["Bottom Right"] ~= false then
+			DrawText(L("hud_sync", nil, {sync = pl.sync or 0}), "hud.simplefont", ScrW() - UI:Scale(100), ScrH() - UI:Scale(70), tc, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+		end
 	end
 }
 
@@ -1834,19 +1795,33 @@ function HUD:Draw(style, client, data)
 
 	-- HUD
 	self.Themes[id](client, data)
-	self:DrawSpecHUD()
+	if id ~= "hud.simple" or theme.Toggles["Spectator HUD"] ~= false then
+		self:DrawSpecHUD()
+	end
+
 	self:DrawTargetIDs()
 	self:DrawPerfJumpHUD()
 	self:DisplayTrainerHUD()
 	self:BarHitMeter(client, id)
 	self:DrawOffsetHUD()
-	self:DrawTrys()
 	self:ShowKeys()
 	self:MModTrainerDisplay()
 	self:DrawFJT()
 	self:DrawLandFix()
 	self:EnergyBoost()
 	self:RobloxGaugeDisplay()
+
+	if id == "hud.simple" and theme.Toggles["Bottom Right"] == false then return end
+	self:DrawTrys()
+
+	if client ~= lp() then return end
+
+	local weapon = client:GetActiveWeapon()
+	if IsValid(weapon) and weapon.Clip1 then
+		local clip = weapon:Clip1() .. " / " .. client:GetAmmoCount(weapon:GetPrimaryAmmoType())
+		DrawText(clip, "HUDHeader", ScrW() - UI:Scale(18), ScrH() - UI:Scale(18), shadow, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+		DrawText(clip, "HUDHeader", ScrW() - UI:Scale(20), ScrH() - UI:Scale(20), color_white, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+	end
 end
 
 -----------------------------
@@ -1910,7 +1885,6 @@ end
 -- GM:HUDPaintBackground
 -----------------------------
 function GM:HUDPaintBackground()
-	local nWidth, nHeight, nHalfW = ScrW(), ScrH() - UI:Scale(30), ScrW() / 2
 	local lpc = lp()
 	
 	if not IsValid(lpc) then return end
@@ -1930,14 +1904,5 @@ function GM:HUDPaintBackground()
 		local tstyle = TIMER:TranslateStyle(style)
 		local nCurrent, velocity, PB = TIMER:GetTime(lpc) or 0, lpc:GetVelocity():Length2D(), select(2, TIMER:GetPersonalBest(lpc, lpc.mode, lpc.style)) or 0
 		HUD:Draw(2, lpc, {pos = {Xo, Yo}, pb = PB, current = nCurrent, curTp = GetTimePiece(nCurrent, style), recTp = GetTimePiece(PB, style)})
-		
-		local w = lpc:GetActiveWeapon()
-		if IsValid(w) and w.Clip1 then 
-			local ammo = lpc:GetAmmoCount(w:GetPrimaryAmmoType())
-			local clip = w:Clip1() .. " / " .. ammo
-			if nAmmo == 0 then return end
-			DrawText(clip, "HUDHeader", nWidth - UI:Scale(18), ScrH() - UI:Scale(18), shadow, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-			DrawText(clip, "HUDHeader", nWidth - UI:Scale(20), ScrH() - UI:Scale(20), color_white, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-		end
 	end
 end

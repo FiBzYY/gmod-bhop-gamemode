@@ -24,7 +24,7 @@ Hints = {
     "hint_commands",
     "hint_menu",
     "hint_fov",
-    "hint_x64",
+    -- "hint_x64",
     "hint_rawinput2",
     "hint_newmaps",
     "hint_hide",

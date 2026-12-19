@@ -164,17 +164,27 @@ unblacklistid:SetArguments({
 unblacklistid:SetCategory(CATEGORY)
 
 -----------------------------
+-- Player moderation
+-----------------------------
+local function CanModerate(client, target)
+	if not IsValid(target) or not target:IsPlayer() or target:IsBot() then
+		Admin:Print(client, "Select a valid player.")
+		return false
+	end
+
+	if IsValid(client) and not Admin:CanTarget(client, target) then
+		Admin:Print(client, "You can't target someone with equal or higher rank.")
+		return false
+	end
+
+	return true
+end
+
+-----------------------------
 -- Gagging a player
 -----------------------------
 function GagPlayer(client, target, time, save)
-	-- Grab their actual rank IDs
-	local target_rank = Admin:GetUserRank(target).id or "user"
-	local client_rank = Admin:GetUserRank(client).id or "user"
-
-	-- Check if client is allowed to gag target
-	if table.KeyFromValue(AccessTree, target_rank) >= table.KeyFromValue(AccessTree, client_rank) then
-		return Admin:Print(client, "You can't gag someone with equal or higher rank.")
-	end
+	if not CanModerate(client, target) then return end
 
 	-- Already gagged?
 	if target.gagged then 
@@ -183,6 +193,7 @@ function GagPlayer(client, target, time, save)
 
 	-- Gag em
 	target.gagged = true
+	target:SetNWBool("AdminGag", true)
 
 	if (time ~= 0) then 
 		local identifier = target:SteamID64() .. "_gag"
@@ -210,13 +221,15 @@ gagplayer:SetCategory(CATEGORY)
 -- Gagging a player Permanently
 -----------------------------
 function PGagPlayer(client, target)
-	-- Weird
+	if not CanModerate(client, target) then return end
+
 	if target.gagged then 
 		return Admin:Print(client, "This person is already gagged!")
 	end
 
 	-- Gag
 	target.gagged = true
+	target:SetNWBool("AdminGag", true)
 	target:SetPData("is_gagged", 1)
 
 	local sreason = {"Admin ", AC, UTIL:GetVIPNameText(client), CW, " permanently gagged player ", AC, UTIL:GetVIPNameText(target)}
@@ -234,13 +247,15 @@ pgagplayer:SetCategory(CATEGORY)
 -- UnGagging a player
 -----------------------------
 function UngagPlayer(client, target)
-	-- Weird
+	if not CanModerate(client, target) then return end
+
 	if not target.gagged then 
 		return Admin:Print(client, "This person isn't gagged!")
 	end
 
 	-- UnGag
 	target.gagged = false
+	target:SetNWBool("AdminGag", false)
 	target:SetPData("is_gagged", 0)
 
 	local identifier = target:SteamID64() .. "_gag"
@@ -263,13 +278,14 @@ ungagplayer:SetCategory(CATEGORY)
 -- Mute a player
 -----------------------------
 function MutePlayer(client, target, time)
-	-- Weird
+	if not CanModerate(client, target) then return end
+
 	if target.muted then 
 		return Admin:Print(client, "This person is already muted!")
 	end
 
-	-- Gag
 	target.muted = true
+	target:SetNWBool("AdminMute", true)
 
 	if (time ~= 0) then 
 		local identifier = target:SteamID64() .. "_mute"
@@ -297,13 +313,14 @@ muted:SetCategory(CATEGORY)
 -- Mute a player Permanently
 -----------------------------
 function PMutePlayer(client, target)
-	-- Weird
+	if not CanModerate(client, target) then return end
+
 	if target.muted then 
 		return Admin:Print(client, "This person is already muted!")
 	end
 
-	-- Gag
 	target.muted = true
+	target:SetNWBool("AdminMute", true)
 	target:SetPData("is_muted", 1)
 
 	local sreason = {"Admin ", AC, UTIL:GetVIPNameText(client), CW, " permanently muted player ", AC, UTIL:GetVIPNameText(target)}
@@ -321,16 +338,17 @@ pmuted:SetCategory(CATEGORY)
 -- Unmute a player
 -----------------------------
 function UnmutePlayer(client, target)
-	-- Weird
+	if not CanModerate(client, target) then return end
+
 	if not target.muted then 
 		return Admin:Print(client, "This person isn't muted!")
 	end
 
-	-- UnGag
 	target.muted = false
+	target:SetNWBool("AdminMute", false)
 	target:SetPData("is_muted", 0)
 
-	local identifier = target:SteamID64() .. "_muted"
+	local identifier = target:SteamID64() .. "_mute"
 	if timer.Exists(identifier) then 
 		timer.Remove(identifier)
 	end
@@ -431,6 +449,8 @@ unban:SetCategory(CATEGORY)
 -- Kicking a player
 -----------------------------
 local function KickPlayer(client, target, reason)
+	if not CanModerate(client, target) then return end
+
 	local sreason = {"Admin ", AC, UTIL:GetVIPNameText(client), CW, " kicked player ", AC, UTIL:GetVIPNameText(target), CW, " (", AC, reason, CW, ")"}
 
 	-- Kick

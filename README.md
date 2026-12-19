@@ -58,7 +58,8 @@ The active style registry loads these 22 styles:
 - Ranked Normal main-course completion milestones at **1, 50, 200, and 500 maps**, plus **1,000 cumulative jumps**. Existing qualifying completions are checked when a player joins.
 - Server-wide achievement announcements with rarity, rainbow achievement titles, and an unlock percentage.
 - Custom HUDs, themes, crosshair editor, timer and training options, weapon settings, and performance settings including fog control.
-- VIP names, tags, colors, and paint features, with VIP display names used across supported menus and announcements.
+- Simplistic HUD presets can hide the timer, zone status, style, stage splits, spectator HUD and individual corners.
+- VIP names, tags and colors appear in supported menus and announcements. VIP+ players can use `!paint` to save one drawing per map and load it privately.
 - English, French, and Simplified Chinese language files.
 
 ### Maps, zoning, and administration
@@ -95,6 +96,7 @@ Download and extract the repository, then copy its folders to these destinations
 | `bhop/` | `garrysmod/gamemodes/bhop/` |
 | `lua/bin/` | `garrysmod/lua/bin/` |
 | `cfg/` | `garrysmod/cfg/` — keep your existing `server.cfg` if you already have one |
+| [`loadingscreen/load/`](loadingscreen/load/) | Optional PHP loading page for your web host. See [Loading screen](#loading-screen). |
 | `database/justa_bhop.sql` | Import into MySQL as described below; it is not a gamemode Lua file |
 
 Copy the **inner `bhop/` folder** from the downloaded repository. Do not rename or install the entire `gmod-bhop-gamemode-main` folder as the gamemode. The resulting path is:
@@ -135,6 +137,18 @@ garrysmod/
 The important check is that `init.lua` ends up at `garrysmod/gamemodes/bhop/gamemode/init.lua`. Avoid an extra nested repository folder. Copy the whole `bhop/` folder, including its entities, weapons, and any supplied content directories, and keep their existing structure.
 
 The descriptor is already included as `bhop/bhop.txt`. Keep it beside `bhop/gamemode/`; no descriptor needs to be created for this package.
+
+### Loading screen
+
+Copy [`index.php`](loadingscreen/load/index.php) and its [`backgrounds/`](loadingscreen/load/backgrounds/) folder to a PHP web host under `/load/`. The page uses its own inline CSS and JavaScript. You can leave the legacy backend and library files off the web host.
+
+In `index.php`, replace `YOUR_SERVER_IP` and adjust the port for each server you use. The `t` parameter selects a matching entry in `$_SERVERS`. Set the existing `sv_loadingurl` line in `garrysmod/cfg/server.cfg` to your hosted URL. Garry's Mod fills in [the SteamID and map parameters](https://wiki.facepunch.com/gmod/Loading_URL).
+
+```cfg
+sv_loadingurl "https://example.com/load/index.php?t=ThisServerIdentifier&s=%s&m=%m"
+```
+
+For player names, set `STEAM_WEB_API_KEY` in the PHP server environment. Without a key the page displays `Unknown Player`. PHP's BCMath extension enables the short SteamID format. Without it the page shows the SteamID64. Set `snowEnabled` to `false` in `index.php` to turn off the snow.
 
 ### Install the binary modules
 

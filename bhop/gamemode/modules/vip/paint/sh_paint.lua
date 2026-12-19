@@ -75,62 +75,43 @@ end
 -----------------------------
 --  Trace Eye Tracking
 -----------------------------
-function Paint:TraceEye(client, out)
-    if not IsValid(client) then return end 
-
-    local eyePos, angles = client:EyePos(), client:EyeAngles() 
-    local tr = util.TraceLine({
+function Paint:TraceEye(client)
+    local eyePos = client:EyePos()
+    return util.TraceLine({
         start = eyePos,
-        endpos = eyePos + angles:Forward() * Paint.TraceDistance,
+        endpos = eyePos + client:EyeAngles():Forward() * self.TraceDistance,
         mask = MASK_SHOT,
-        filter = function(ent)
-            return ent ~= client
-        end
+        filter = client
     })
-
-    if tr.Hit and out then 
-        out.x = tr.HitPos.x
-        out.y = tr.HitPos.y
-        out.z = tr.HitPos.z
-    end
-
-    return tr
 end
 
 -----------------------------
---  Add Paint
+-- Live and saved decals
 -----------------------------
-function Paint:AddPaint(client, colorID, sizeID)
-    if colorID == 0 or not Paint.Sprites[colorID] then 
-        colorID = math.random(1, #Paint.Colors)
-    end
-
-    if sizeID == 0 then 
-        sizeID = math.random(1, #self.Sizes - 1)
-    end
-
-    local tr = self:TraceEye(client)
-    if not tr or not tr.Hit then return end 
-
-    NETWORK:StartNetworkMessage(nil, "PaintDecal", tr.HitPos, tr.HitNormal, colorID, sizeID)
-end
-
------------------------------
---  Networking
------------------------------
-if CLIENT then 
-    NETWORK:GetNetworkMessage("PaintDecal", function(_, data)
+if CLIENT then
+    local function CanSeePaint()
         local client = LocalPlayer()
-        local level = client:GetNWInt("vipLevel", 0)
+        return IsValid(client) and VIP:GetVIPLevel(client) >= 1
+    end
 
-        if level < 1 then return end
-
-        local pos, normal = data[1], data[2] 
-        local colorID, sizeID = data[3], data[4] 
+    local function DrawPaint(pos, normal, colorID, sizeID)
         local decal = Paint.Sprites[colorID] and Paint.Sprites[colorID][sizeID]
-
-        if decal then 
+        if decal then
             util.Decal(decal, pos + normal, pos - normal)
+        end
+    end
+
+    NETWORK:GetNetworkMessage("PaintDecal", function(_, data)
+        if not CanSeePaint() then return end
+        DrawPaint(data[1], data[2], data[3], data[4])
+    end)
+
+    NETWORK:GetNetworkMessage("PaintLoad", function(_, points)
+        if not CanSeePaint() then return end
+
+        for i = 1, #points do
+            local p = points[i]
+            DrawPaint(Vector(p[1], p[2], p[3]), Vector(p[4], p[5], p[6]), p[7], p[8])
         end
     end)
 end

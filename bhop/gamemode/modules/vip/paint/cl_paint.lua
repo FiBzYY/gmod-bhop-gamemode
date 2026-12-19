@@ -1,32 +1,10 @@
-﻿--[[-------------------------------------------------------------------------
+--[[-------------------------------------------------------------------------
 	Bunny Hop 
 		by: justa
 
-		file: modules/vip//paint/cl_paint.lua
-		desc: server paint Module 
+		file: modules/vip/paint/cl_paint.lua
+		desc: Paint menu
 ---------------------------------------------------------------------------]]
-
------------------------------
--- Paint Colours
------------------------------
-PaintCols = {
-    [0] = {"Random", Color(0, 0, 0)},
-    {"White", Color(255, 255, 255)},
-    {"Black", Color(0, 0, 0)},
-    {"Blue", Color(0, 0, 255)},
-    {"Light Blue", Color(173, 216, 230)},
-    {"Brown", Color(165, 42, 42)},
-    {"Cyan", Color(0, 255, 255)},
-    {"Green", Color(0, 255, 0)},
-    {"Dark Green", Color(0, 100, 0)},
-    {"Red", Color(255, 0, 0)},
-    {"Orange", Color(255, 165, 0)},
-    {"Yellow", Color(255, 255, 0)},
-    {"Pink", Color(255, 192, 203)},
-    {"Light Pink", Color(255, 182, 193)},
-    {"Purple", Color(128, 0, 128)}
-}
-
 
 local currentPainting = false
 local currentSize = 16
@@ -35,93 +13,80 @@ local currentColour = 0
 -----------------------------
 -- Paint Callback
 -----------------------------
-local function Paint_Callback(key, var)
+local function PaintCallback(key, var)
     return function()
-        if key == 1 then 
+        if key == 1 then
             currentPainting = not currentPainting
-            if currentPainting then 
-                LocalPlayer():ConCommand("+paint")
-                UI.Paint:UpdateOption(1, "-paint")
-            else 
-                LocalPlayer():ConCommand("-paint")
-                UI.Paint:UpdateOption(1, "+paint")
-            end 
-        elseif key == 3 then 
-            currentColour = var 
-            DoPanelStart()
-            NETWORK:StartNetworkMessage(false, "paintCallback", key, var)
-        else 
-            NETWORK:StartNetworkMessage(false, "paintCallback", key)
-        end 
-    end 
-end 
+            LocalPlayer():ConCommand(currentPainting and "+paint" or "-paint")
+            UI.Paint:UpdateOption(1, currentPainting and "-paint" or "+paint")
+            return
+        end
+
+        if key == 3 then
+            currentColour = var
+            Paint:OpenMenu()
+        end
+
+        NETWORK:StartNetworkMessage(false, "paintCallback", key, var)
+    end
+end
 
 -----------------------------
 -- Switch Paint Colour
 -----------------------------
-function SwitchPaintColour()
-    if not UI.Paint then return end 
+local function SwitchPaintColour()
     UI.Paint:UpdateTitle("Paint - Choose Colour")
     UI.Paint.options = {}
 
-    for k, v in pairs(PaintCols) do 
-        table.insert(UI.Paint.options, {
-            name = v[1],
-            ["function"] = Paint_Callback(3, k)
-        })
-    end 
+    for id = 0, #Paint.Colors do
+        UI.Paint.options[id + 1] = {
+            name = Paint.Colors[id][1],
+            ["function"] = PaintCallback(3, id)
+        }
+    end
 
     UI.Paint:ForceNextPrevious()
 
-    function UI.Paint:OnPrevious(isMax) 
-        if isMax then 
-            DoPanelStart()
-        end 
-    end 
-end 
+    function UI.Paint:OnPrevious(firstPage)
+        if firstPage then return Paint:OpenMenu() end
+        self:UpdateLongestOption()
+    end
+end
 
 -----------------------------
--- Do Panel Start
+-- Paint Menu
 -----------------------------
-function DoPanelStart()
-    UI.Paint:UpdateTitle("Paint")
-
-    UI.Paint.options = {
-        {name = (currentPainting and "-paint" or "+paint"), ["function"] = Paint_Callback(1)},
-        {name = "Size: " .. currentSize .. "px", ["function"] = Paint_Callback(2)},
-        {name = "Colour: " .. PaintCols[currentColour][1], ["function"] = SwitchPaintColour}
+function Paint:OpenMenu()
+    local options = {
+        {name = currentPainting and "-paint" or "+paint", ["function"] = PaintCallback(1)},
+        {name = "Size: " .. currentSize .. "px", ["function"] = PaintCallback(2)},
+        {name = "Colour: " .. self.Colors[currentColour][1], ["function"] = SwitchPaintColour},
+        {name = "Save Paint", ["function"] = PaintCallback(4)},
+        {name = "Load Paint", ["function"] = PaintCallback(5)}
     }
 
-    UI.Paint:RemoveNextPrevious()
-    UI.Paint:UpdateLongestOption()
-    UI.Paint.page = 1
-end 
+    if not IsValid(UI.Paint) then
+        UI.Paint = UI:NumberedUIPanel("Paint", unpack(options))
+        return
+    end
 
------------------------------
--- Create Paint Menu
------------------------------
-function CreatePaintMenu(update, var)
-    if UI.Paint and UI.Paint.title then 
-        if update == 2 then 
-            currentSize = var
-            UI.Paint:UpdateOption(2, "Size: "..var.."px")
-        end 
-    else 
-        UI.Paint = UI:NumberedUIPanel("Paint", 
-            {name = (currentPainting and "-paint" or "+paint"), ["function"] = Paint_Callback(1)},
-            {name = "Size: " .. currentSize .. "px", ["function"] = Paint_Callback(2)},
-            {name = "Colour: " .. PaintCols[currentColour][1], ["function"] = SwitchPaintColour}
-        )
-    end 
-end 
+    UI.Paint.options = options
+    UI.Paint.page = 1
+    UI.Paint:UpdateTitle("Paint")
+    UI.Paint:RemoveNextPrevious()
+end
 
 -----------------------------
 -- Networking
 -----------------------------
-NETWORK:GetNetworkMessage("paint", function(client, data)
-    if data[1] then 
-        CreatePaintMenu(data[1], data[2])
-    else 
-        CreatePaintMenu()
-    end 
+NETWORK:GetNetworkMessage("paint", function(_, data)
+    if data[1] == 1 then
+        currentSize, currentColour, currentPainting = data[2], data[3], data[4]
+        Paint:OpenMenu()
+    elseif data[1] == 2 then
+        currentSize = data[2]
+        if IsValid(UI.Paint) and not UI.Paint.hasPages then
+            UI.Paint:UpdateOption(2, "Size: " .. currentSize .. "px")
+        end
+    end
 end)

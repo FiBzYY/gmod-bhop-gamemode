@@ -39,7 +39,9 @@ NETWORK:GetNetworkMessage("admin", function(client, args)
     local command = Admin:GetCommandByPrefix(cmd)
     if not command then return end
 
-    if not Admin:CheckAccess(client, command) then return end 
+    if not Admin:CheckAccess(client, command) then
+        return Admin:Print(client, "You don't have access to this command.")
+    end
 
     local built = {}
     for k, v in ipairs(command.arguments or {}) do 
@@ -59,7 +61,13 @@ NETWORK:GetNetworkMessage("admin", function(client, args)
                 return Admin:Print(client, "Enter a valid ban duration, such as 30, 30m, 1h or forever.")
             end
         elseif v.typ == "integer" then
-            val = tonumber(val)
+            val = tonumber(val) or v.default
+        elseif v.typ == "string" and v.id == "reason" then
+            val = isstring(val) and string.Trim(val) or ""
+            if val == "" then val = v.default or "" end
+            if v.len and #val > v.len then
+                val = utf8.force(string.sub(val, 1, v.len))
+            end
         end
 
         built[k] = val
@@ -349,6 +357,11 @@ end)
 -- Find a Player
 -----------------------------
 function util.FindPlayer(identifier)
+    -- A scoreboard selection must never match a nickname after the player leaves.
+    if Admin:ValidSteamID(identifier) == identifier then
+        return player.GetBySteamID(identifier)
+    end
+
 	for _, v in ipairs(player.GetAll()) do 
 		if v:SteamID() == identifier or v:Name() == identifier then
 			return v

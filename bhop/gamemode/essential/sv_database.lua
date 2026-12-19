@@ -37,7 +37,7 @@ if not SQL.UseSQLite then require("mysqloo") end
 
     -- your username and password
     username = "usernamehere",
-    password = "yourpasswordhere",
+    password = "CHANGE_THIS_PASSWORD",
 
     -- table name
     schema = "schemahere"
@@ -151,6 +151,15 @@ local SQLTables = {
             `time` FLOAT DEFAULT NULL,
             KEY `idx_notification_uid` (`uid`),
             KEY `idx_notification_date` (`date`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci]]
+    },
+    {
+        name = "bhop_paint",
+        query = [[CREATE TABLE IF NOT EXISTS `bhop_paint` (
+            `steamid64` VARCHAR(32) NOT NULL,
+            `map` VARCHAR(128) NOT NULL,
+            `points` MEDIUMTEXT NOT NULL,
+            PRIMARY KEY (`steamid64`, `map`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci]]
     },
     {
