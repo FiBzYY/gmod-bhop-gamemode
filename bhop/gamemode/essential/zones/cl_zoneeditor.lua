@@ -170,6 +170,37 @@ function ZEdit:FinishPlacement(ePos)
 end
 
 -----------------------------
+-- Zone lists and ID prompts
+-----------------------------
+local function OpenZoneList(field, title, description, columns)
+	local panel = UI:ScrollableUIPanel(title, description, nil, columns, true)
+	ZEdit[field] = panel
+
+	local prompt
+	function panel:RequestID(label, callback)
+		if IsValid(prompt) then
+			prompt:MoveToFront()
+			return
+		end
+
+		prompt = UI:SimpleInputBox(label, function(text)
+			if ZEdit[field] ~= self or not IsValid(self) then return end
+
+			prompt = nil
+			callback(tonumber(text))
+		end, true)
+	end
+
+	function panel:OnExit()
+		if IsValid(prompt) then prompt:Remove() end
+		if ZEdit[field] == self then ZEdit[field] = false end
+		gui.EnableScreenClicker(false)
+	end
+
+	return panel
+end
+
+-----------------------------
 -- Draw function
 -----------------------------
 function ZEdit:Draw()
@@ -290,9 +321,9 @@ function ZEdit:Draw()
 		end
 
 		-- Turn it on
-		ZEdit.SelectZone = UI:ScrollableUIPanel("Select a Zone", "Select a zone to select it.", nil, {
+		local panel = OpenZoneList("SelectZone", "Select a Zone", "Select a zone to select it.", {
 			{"Zone"}, 1, {0}
-		}, true)
+		})
 
 		-- Pretty Options
 		local pOptions = {}
@@ -305,42 +336,26 @@ function ZEdit:Draw()
 
 		-- Add
 		for k, v in pairs(pOptions) do 
-			UI:MapScrollable(ZEdit.SelectZone.ScrollPanel, v, {1, {0}}, function()
+			UI:MapScrollable(panel.ScrollPanel, v, {1, {0}}, function()
 				local zoneType = pOptionsID[v[1]]
 
-				if zoneType == "bStart" or zoneType == "bEnd" then 
-					UI:SimpleInputBox("Please input the Bonus ID (default = 1)", function(op)
-						if (not tonumber(op)) or (tonumber(op) < 1) then 
-							UTIL:AddMessage("Admin", "Invalid Bonus ID entered, please try again.")
-							return
-						end
-						ZEdit.OPTION = tonumber(op)
-						ZEdit.selected = zoneType
-						ZEdit.SelectZone:Exit()
-					end)
-
-				elseif zoneType == "stage" then 
-					UI:SimpleInputBox("Please input the Stage ID (default = 1)", function(op)
-						if (not tonumber(op)) or (tonumber(op) < 1) then 
-							UTIL:AddMessage("Admin", "Invalid Stage ID entered, please try again.")
-							return
-						end
-						ZEdit.OPTION = tonumber(op)
-						ZEdit.selected = zoneType
-						ZEdit.SelectZone:Exit()
-					end)
-
-				else 
+				if zoneType ~= "bStart" and zoneType ~= "bEnd" and zoneType ~= "stage" then
 					ZEdit.selected = zoneType
-					ZEdit.SelectZone:Exit()
+					panel:Exit()
+					return
 				end
-			end)
-		end
 
-		-- On Exit
-		ZEdit.SelectZone.OnExit = function(self)
-			ZEdit.SelectZone = false
-			gui.EnableScreenClicker(false)
+				local label = zoneType == "stage" and "Stage" or "Bonus"
+				panel:RequestID("Please input the " .. label .. " ID (default = 1)", function(id)
+					if not id or id < 1 or id > 65535 or id % 1 ~= 0 then
+						return UTIL:AddMessage("Admin", "Invalid " .. label .. " ID entered, please try again.")
+					end
+
+					ZEdit.OPTION = id
+					ZEdit.selected = zoneType
+					panel:Exit()
+				end)
+			end)
 		end
 	end
 
@@ -409,27 +424,22 @@ function ZEdit:Draw()
 	end 
 
 	funcs[7] = function()
-		ZEdit.RemoveZone = UI:ScrollableUIPanel("Remove Zone", "Select a zone to remove it.", nil, {
+		local panel = OpenZoneList("RemoveZone", "Remove Zone", "Select a zone to remove it.", {
 			{"ZoneID", "Zone Type"}, 2, {0, 1}
-		}, true)
+		})
 
-		for k, v in pairs(ZEdit.List) do 
-			UI:MapScrollable(ZEdit.RemoveZone.ScrollPanel, {k, v[3]}, nil, function()
-				UI:SimpleInputBox("Confirm ZoneID", function(op)
-					if not tonumber(op) then return end 
+		for k, v in pairs(ZEdit.List) do
+			UI:MapScrollable(panel.ScrollPanel, {k, v[3]}, nil, function()
+				panel:RequestID("Confirm ZoneID", function(id)
+					if not id then return end
 
-					if tonumber(op) == k then 
+					if id == k then
 						NETWORK:StartNetworkMessage(false, "admin.removezone", k)
-					end 
+					end
 
-					ZEdit.RemoveZone:Exit()
+					panel:Exit()
 				end)
 			end)
-		end 
-
-		ZEdit.RemoveZone.OnExit = function(self)
-			ZEdit.RemoveZone = false
-			gui.EnableScreenClicker(false)
 		end
 	end 
 
@@ -569,6 +579,9 @@ function ToggleZoneEditor()
 
 		NETWORK:StartNetworkMessage(false, "admin.getzones")
 	else
+		if IsValid(ZEdit.SelectZone) then ZEdit.SelectZone:Exit() end
+		if IsValid(ZEdit.RemoveZone) then ZEdit.RemoveZone:Exit() end
+
 		UTIL:AddMessage('Admin', 'Your timer has been restored.')
 	end
 end

@@ -96,14 +96,18 @@ local function BuildCircularAvatar(base, x, y, radius, steamid64)
 	local pan = base:Add('DPanel')
 	pan:SetPos(x, y)
 	pan:SetSize(radius * 2, radius * 2)
-	pan.mask = radius
-
-	pan.avatar = pan:Add('AvatarImage')
+	pan:SetMouseInputEnabled(false)
+	pan.avatar = UI:SteamAvatar(pan, steamid64, pan:GetWide())
 	pan.avatar:SetPaintedManually(true)
-	pan.avatar:SetSize(pan:GetWide(), pan:GetTall())
-	pan.avatar:SetSteamID(steamid64, 184)
 
-	-- yikes 
+	-- Only the avatar changes between frames.
+	local circle = {}
+	local centre = pan:GetWide() / 2
+	for i = 1, 64 do
+		local angle = rad(i * 360 / 64)
+		circle[i] = {x = centre + cos(angle) * centre, y = centre + sin(angle) * centre}
+	end
+
 	function pan:Paint(w, h)
 		render.ClearStencil()
 		render.SetStencilEnable(true)
@@ -114,12 +118,6 @@ local function BuildCircularAvatar(base, x, y, radius, steamid64)
    		render.SetStencilZFailOperation(STENCILOPERATION_ZERO)
     	render.SetStencilCompareFunction(STENCILCOMPARISONFUNCTION_NEVER)
     	render.SetStencilReferenceValue(1)
-
-    	local circle, t = {}, 0
-    	for i = 1, 360 do 
-    		t = rad(i * 720) / 720 
-    		circle[i] = {x = w/2 + cos(t) * self.mask, y = h / 2 + sin(t) * self.mask}
-    	end
 
     	draw.NoTexture()
     	surface.SetDrawColor(color_white)

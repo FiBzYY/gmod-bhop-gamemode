@@ -163,6 +163,9 @@ end
 ----------------------
 resource.AddWorkshop("3711874296")
 
+-- Workshop supplies the converter. LoadFolder sends our client Lua separately.
+resource.AddWorkshop("3626277245")
+
 -- Custom Fonts
 resource.AddFile("resource/fonts/OpenSans-Regular.ttf")
 resource.AddFile("resource/fonts/Verdana.ttf")

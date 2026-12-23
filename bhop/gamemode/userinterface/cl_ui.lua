@@ -51,6 +51,17 @@ local scale = CreateClientConVar("bhop_hudscale", "1", true, false, "", 0.6, 1.2
 local scaleMode = CreateClientConVar("bhop_hudscale_mode", "0", true, false, "", 0, 1)
 
 -----------------------------
+-- Steam avatars
+-----------------------------
+function UI:SteamAvatar(parent, steamid64, size)
+    local avatar = parent:Add(vgui.GetControlTable("BhopAnimatedAvatar") and "BhopAnimatedAvatar" or "AvatarImage")
+    avatar:SetSize(size, size)
+    avatar:SetMouseInputEnabled(false)
+    avatar:SetSteamID(steamid64, 184)
+    return avatar
+end
+
+-----------------------------
 -- HUD Scale
 -----------------------------
 function UI:Scale(size)

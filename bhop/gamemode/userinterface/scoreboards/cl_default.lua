@@ -539,15 +539,8 @@ local function CreateScoreboard(shouldHide)
                 self.wrIcon:SetVisible(false)
             end
 
-            if self.hasextended then 
+            if self.avatar then
                 local eX, eY = UI:Scale(150) - UI:Scale(34) + x, ph + x + x + UI:Scale(5)
-
-                if not self.avatar then 
-                    self.avatar = self:Add("AvatarImage")
-                    self.avatar:SetPos(x, ph + x)
-                    self.avatar:SetSize(UI:Scale(150) - x - x - UI:Scale(34), UI:Scale(150) - x - x - UI:Scale(34))
-                    self.avatar:SetSteamID(util.SteamIDTo64(ply:SteamID()), UI:Scale(256))
-                end
 
                local rank = Admin:GetUserRank(ply).name 
                local status = L("scoreboard_start_zone")
@@ -644,11 +637,15 @@ local function CreateScoreboard(shouldHide)
                 return
             end 
 
-            self.hasextended = true 
+            if disabled or not IsValid(ply) then return end
 
-            if disabled then return end 
+            if not self.extended then
+                if not self.avatar then
+                    local rowHeight = UI:Scale(34)
+                    self.avatar = UI:SteamAvatar(self, ply:SteamID64(), UI:Scale(150) - rowHeight - x * 2)
+                    self.avatar:SetPos(x, rowHeight + x)
+                end
 
-            if not self.extended then 
                 disabled = true 
                 self:SizeTo(-1, UI:Scale(150), UI:Scale(0.5), 0, -1, DisableMoving)
 
@@ -770,6 +767,25 @@ function ScoreboardRefresh()
         table_insert(scoreboard.players.bonus.list, p)
     end
 end
+
+-- The panel reads the mouse directly. Keep its clicks out of spectator controls.
+local spectatorButtons = bit.bor(IN_ATTACK, IN_ATTACK2)
+local heldClicks = 0
+
+hook.Add("CreateMove", "ScoreboardSpectatorClicks", function(cmd)
+    local open = IsValid(scoreboard) and scoreboard:IsVisible()
+    if not open and heldClicks == 0 then return end
+
+    local client = lp()
+    if not IsValid(client) or client:Team() ~= TEAM_SPECTATOR then
+        heldClicks = 0
+        return
+    end
+
+    -- Releasing Tab first must not turn a held click into a new target change.
+    heldClicks = bit.band(cmd:GetButtons(), open and spectatorButtons or heldClicks)
+    if heldClicks ~= 0 then cmd:RemoveKey(heldClicks) end
+end)
 
 function GM:ScoreboardShow()
     CreateScoreboard()

@@ -174,10 +174,8 @@ function UI:OpenPlayerProfile(data)
     end
 
     -- avatar image
-    local av = avatarFrame:Add("AvatarImage")
-    av:SetSize(avatarSize, avatarSize)
+    local av = self:SteamAvatar(avatarFrame, steamid64, avatarSize)
     av:SetPos(UI:Scale(4), UI:Scale(4))
-    av:SetSteamID(steamid64, UI:Scale(184))
 
     -- clickable overlay
     local avatarClick = avatarFrame:Add("DButton")
